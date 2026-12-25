@@ -1,0 +1,83 @@
+From: slyt <slyt@https://github.com>
+Subject: [PATCH] Input: synaptics_s3908 - support 12-byte touch report format on OnePlus 9R
+
+The OnePlus 9R (lemonades) Synaptics S3908 TCM firmware emits 12-byte per-point
+touch reports (1-byte header + N * 12-byte points with 16-bit LE X/Y coordinates)
+instead of the 11-byte packed format (3-byte header + N * 11-byte points) used on
+OnePlus 8T (kebab).
+
+Detect the report format dynamically from the payload length so both OnePlus 8T
+and OnePlus 9R work seamlessly without regressions.
+
+---
+ drivers/input/touchscreen/synaptics_s3908.c | 49 +++++++++++++++++++--
+ 1 file changed, 45 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/input/touchscreen/synaptics_s3908.c b/drivers/input/touchscreen/synaptics_s3908.c
+index 48fdb2958..e71a92c10 100644
+--- a/drivers/input/touchscreen/synaptics_s3908.c
++++ b/drivers/input/touchscreen/synaptics_s3908.c
+@@ -276,6 +276,17 @@ struct tcm_report_point {
+ 	u8 rx;
+ } __packed;
+ 
++struct tcm_report_point_12b {
++	u8 idx_class;
++	__le16 x;
++	__le16 y;
++	u8 z;
++	u8 width_x;
++	u8 width_y;
++	__le16 tx;
++	__le16 rx;
++} __packed;
++
+ static int tcm_handle_touch_report(struct tcm_data *tcm, const char *buf, size_t len)
+ {
+ 	const struct tcm_report_point *point;
+@@ -286,7 +297,37 @@ static int tcm_handle_touch_report(struct tcm_data *tcm, const char *buf, size_t
+ 	len -= sizeof(struct tcm_message_header);
+ 
+ 	dev_dbg(&tcm->client->dev, "touch report len %zu\n", len);
++
++	/* OnePlus 9R (lemonades) uses 1-byte header + 12-byte point entries */
++	if (len >= 1 && (len - 1) % sizeof(struct tcm_report_point_12b) == 0) {
++		const struct tcm_report_point_12b *pt12;
++
++		buf++; /* Skip the FPS / 0D buttons byte */
++		for (int i = 0; i < (len - 1) / sizeof(*pt12); i++) {
++			u8 major_width, minor_width;
++			u16 idx, x, y;
++
++			pt12 = (const struct tcm_report_point_12b *)buf;
++			minor_width = pt12->width_x;
++			major_width = pt12->width_y;
++			if (minor_width > major_width)
++				swap(major_width, minor_width);
++
++			idx = pt12->idx_class & 0xf;
++			x = le16_to_cpu(pt12->x);
++			y = le16_to_cpu(pt12->y);
++
++			input_mt_slot(tcm->input, idx);
++			input_mt_report_slot_state(tcm->input, MT_TOOL_FINGER, true);
++			touchscreen_report_pos(tcm->input, &tcm->prop, x, y, true);
++			input_report_abs(tcm->input, ABS_MT_TOUCH_MAJOR, major_width);
++			input_report_abs(tcm->input, ABS_MT_TOUCH_MINOR, minor_width);
++			input_report_abs(tcm->input, ABS_MT_PRESSURE, pt12->z);
++			buf += sizeof(*pt12);
++		}
++		goto out_sync;
++	}
++
+ 	if ((len - 3) % sizeof(*point))
+ 		dev_err(&tcm->client->dev, "invalid touch report length\n");
+ 
+@@ -323,6 +364,7 @@ static int tcm_handle_touch_report(struct tcm_data *tcm, const char *buf, size_t
+ 		buf += sizeof(*point);
+ 	}
+ 
++out_sync:
+ 	input_mt_sync_frame(tcm->input);
+ 	input_sync(tcm->input);
+ 
