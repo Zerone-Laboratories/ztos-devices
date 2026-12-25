@@ -1,0 +1,57 @@
+[device]
+codename = "oneplus-lemonades"
+name = "OnePlus 9R"
+arch = "aarch64"
+status = "verified"
+origin = "pmos"
+
+[source.pmos]
+pmaports_commit = "9fdaf1a49587971957722829c0386a71909c6b66"
+device_pkg = "device-oneplus-kebab"
+kernel_pkg = "linux-postmarketos-qcom-sm8250"
+firmware_pkgs = [
+    "firmware-oneplus-kebab",
+    "linux-firmware-qcom",
+    "linux-firmware-ath11k",
+    "linux-firmware-qca",
+]
+category = "testing"
+
+[kernel]
+mainline = true
+version = "7.3.0"
+artifacts_sha256 = "192f4617adffe07bdc1fc82b347b7d258bbc7046ff4039299e7b9540a8300acd"
+soc = "sm8250"
+gpu_driver = "freedreno"
+patches = ["patches/0001-synaptics-s3908-oneplus-9r-12byte-touch.patch"]
+
+[boot]
+flash_method = "fastboot"
+bootimg_header_version = 2
+kernel_offset = "0x00008000"
+ramdisk_offset = "0x01000000"
+tags_offset = "0x00000100"
+base = "0x00000000"
+second_offset = "0x00000000"
+pagesize = 4096
+dtb = "qcom/sm8250-oneplus-kebab"
+cmdline = ""
+append_dtb = false
+qcdt = false
+sparse = true
+rootfs_target = "userdata"
+defaulted = ["cmdline"]
+
+[userspace]
+daemons = ["rmtfs", "pd-mapper", "tqftpserv", "bluetooth"]
+extra_packages = ["ttf-dejavu", "bluez", "bluez-utils", "alsa-ucm-conf"]
+
+[ztmetro]
+scale = 2.5
+vibrator = "auto"
+rotation = 0
+
+[verified]
+date = "2026-12-25"
+by = "slyt"
+checklist = { boot = true, display = true, gpu = true, touch = true, wifi = true, bluetooth = true, audio = true, usb_ssh = true }
